@@ -9,13 +9,13 @@
     "preview": "vite preview --host 0.0.0.0"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.1",
     "@vitejs/plugin-react": "latest",
-    "vite": "latest",
-    "react": "latest",
-    "react-dom": "latest",
     "lucide-react": "^0.468.0",
     "mammoth": "^1.9.0",
+    "react": "latest",
+    "react-dom": "latest",
+    "vite": "latest",
     "xlsx": "^0.18.5"
-  },
-  "devDependencies": {}
+  }
 }
