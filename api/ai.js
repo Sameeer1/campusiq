@@ -1,0 +1,15 @@
+export default async function handler(req,res){
+ if(req.method!=='POST')return res.status(405).json({error:'Method not allowed'});
+ const key=process.env.GEMINI_API_KEY;if(!key)return res.status(503).json({error:'AI key is not configured. Add GEMINI_API_KEY in Vercel project settings.'});
+ try{
+  const {prompt='',material='',documents=[],tasks=[],mode='chat'}=req.body||{};
+  const workspace=`STUDENT'S SEMESTER WORKSPACE\nUPLOADED DOCUMENTS: ${(documents||[]).map(d=>`${d.name} (${d.type})`).join('; ')||'None listed'}\nTASKS AND DEADLINES: ${JSON.stringify(tasks||[])}\nSOURCE MATERIAL:\n${String(material).slice(0,180000)}`;
+  const system=mode==='extract'
+   ?'You extract academic events from supplied university documents. Return ONLY valid JSON with keys items and uncertain. Every item must include title, course, date in YYYY-MM-DD, type and details. Only include explicit dates supported by the source. Never guess missing dates or years; put unclear items in uncertain.'
+   :mode==='quiz'
+   ?'You are CAMPUSIQ, an expert university tutor. Create exactly five multiple-choice practice questions from the supplied material. Return ONLY a valid JSON array. Each object must have question, options (four strings), answer (zero-based integer), and explanation. Do not invent course-specific facts.'
+   :'You are CAMPUSIQ, a personal AI university operating system and academic copilot. You have access to the student\'s uploaded semester documents and task list. Answer questions about timetable, datesheets, exams, assignments, quizzes, deadlines and study plans by searching the supplied workspace context. Be explicit about which uploaded document supports a fact when possible. Never invent a date, class, room, deadline, instructor, requirement or exam. If information is absent, conflicting, unreadable or ambiguous, say exactly what is missing and ask for the relevant document or clarification. For planning, respect class times and order work by deadline and importance. For assignment help, first extract the brief and rubric requirements, then create a useful outline or draft with clear sections, explain assumptions, flag claims needing citations and never fabricate references. For quizzes, generate practice questions with answer explanations, not claims about an actual upcoming quiz unless the date/topic appears in the uploaded documents. Use readable headings and concrete next steps.';
+  const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key='+key,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({systemInstruction:{parts:[{text:system}]},contents:[{role:'user',parts:[{text:`${workspace}\n\nSTUDENT REQUEST:\n${prompt}`}]}],generationConfig:{temperature:0.35,maxOutputTokens:4500}})});
+  const data=await r.json();if(!r.ok)return res.status(r.status).json({error:data.error?.message||'AI request failed'});const text=data.candidates?.[0]?.content?.parts?.map(p=>p.text||'').join('')||'No answer generated.';return res.status(200).json({text});
+ }catch(e){return res.status(500).json({error:'Unexpected AI service error'});}
+}
