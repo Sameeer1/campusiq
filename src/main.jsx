@@ -3,10 +3,16 @@ import { createRoot } from "react-dom/client";
 import { createClient } from "@supabase/supabase-js";
 import "./style.css";
 
-const supabase = createClient(
-  import.meta.env.VITE_SUPABASE_URL,
-  import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
-);
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+const supabaseKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+
+if (!supabaseUrl || !supabaseKey) {
+  throw new Error(
+    "Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY to your environment variables, then redeploy."
+  );
+}
+
+const supabase = createClient(supabaseUrl, supabaseKey);
 
 function App() {
   const [user, setUser] = useState(null);
@@ -15,6 +21,10 @@ function App() {
   const [page, setPage] = useState("Dashboard");
   const [modal, setModal] = useState("");
   const [loading, setLoading] = useState(true);
+  const [authView, setAuthView] = useState(window.location.pathname === "/reset-password" ? "reset" : "signin");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [authBusy, setAuthBusy] = useState(false);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -61,8 +71,13 @@ function App() {
     initialize();
 
     const { data } = supabase.auth.onAuthStateChange(
-      (_event, session) => {
+      (event, session) => {
         if (!mounted) return;
+
+        if (event === "PASSWORD_RECOVERY") {
+          setAuthView("reset");
+          window.history.replaceState({}, "", "/reset-password");
+        }
 
         setUser(session?.user ?? null);
 
@@ -204,6 +219,48 @@ function App() {
       notify(error.message);
     } finally {
       setLoading(false);
+    }
+  }
+
+  // PASSWORD RECOVERY
+  async function sendPasswordReset() {
+    if (!email.trim()) return notify("Enter your account email address.");
+    setAuthBusy(true);
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: `${window.location.origin}/reset-password`
+      });
+      if (error) throw error;
+      notify("If an account exists for this email, a password-reset link has been sent.");
+      setAuthView("signin");
+    } catch (error) {
+      notify(error.message || "Could not send the reset email.");
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
+  async function updatePassword() {
+    if (newPassword.length < 6) return notify("New password must contain at least 6 characters.");
+    if (newPassword !== confirmPassword) return notify("The passwords do not match.");
+    setAuthBusy(true);
+    try {
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      if (error) throw error;
+      await supabase.auth.signOut();
+      setUser(null);
+      setProfile(null);
+      setTasks([]);
+      setPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setAuthView("signin");
+      window.history.replaceState({}, "", "/");
+      notify("Password updated. Sign in with your new password.");
+    } catch (error) {
+      notify(error.message || "Password could not be updated. Request a new reset link.");
+    } finally {
+      setAuthBusy(false);
     }
   }
 
@@ -424,61 +481,69 @@ function App() {
     );
   }
 
-  // AUTHENTICATION SCREEN
+  // AUTHENTICATION AND PASSWORD RECOVERY SCREENS
+  if (authView === "reset") {
+    return (
+      <div className="auth-page">
+        <div className="auth-card">
+          <div className="brand">✦ CAMPUSIQ</div>
+          <h1>Set a new password.</h1>
+          <p>Choose a new password for your CAMPUSIQ account.</p>
+          <label>New password</label>
+          <input type="password" autoComplete="new-password" value={newPassword}
+            onChange={e => setNewPassword(e.target.value)} placeholder="At least 6 characters" />
+          <label>Confirm new password</label>
+          <input type="password" autoComplete="new-password" value={confirmPassword}
+            onChange={e => setConfirmPassword(e.target.value)} placeholder="Re-enter new password" />
+          <button onClick={updatePassword} disabled={authBusy}>
+            {authBusy ? "Updating..." : "Update password"}
+          </button>
+          <button className="secondary" onClick={() => {
+            setAuthView("signin");
+            window.history.replaceState({}, "", "/");
+          }}>Back to sign in</button>
+        </div>
+        {notice && <div className="toast">{notice}</div>}
+      </div>
+    );
+  }
+
   if (!user) {
     return (
       <div className="auth-page">
         <div className="auth-card">
-
           <div className="brand">✦ CAMPUSIQ</div>
-
-          <h1>Your university, organized.</h1>
-
-          <p>
-            One intelligent workspace for your academic life.
-          </p>
-
-          <label>Full name</label>
-
-          <input
-            value={name}
-            onChange={e => setName(e.target.value)}
-            placeholder="Your full name"
-          />
-
-          <label>Email address</label>
-
-          <input
-            type="email"
-            value={email}
-            onChange={e => setEmail(e.target.value)}
-            placeholder="student@example.com"
-          />
-
-          <label>Password</label>
-
-          <input
-            type="password"
-            value={password}
-            onChange={e => setPassword(e.target.value)}
-            placeholder="Enter password"
-          />
-
-          <button
-            onClick={() => authenticate("signin")}
-          >
-            Sign in
-          </button>
-
-          <button
-            className="secondary"
-            onClick={() => authenticate("signup")}
-          >
-            Create account
-          </button>
-
+          {authView === "forgot" ? (
+            <>
+              <h1>Reset your password.</h1>
+              <p>Enter your account email and we will send a recovery link.</p>
+              <label>Email address</label>
+              <input type="email" autoComplete="email" value={email}
+                onChange={e => setEmail(e.target.value)} placeholder="student@example.com" />
+              <button onClick={sendPasswordReset} disabled={authBusy}>
+                {authBusy ? "Sending..." : "Send reset link"}
+              </button>
+              <button className="secondary" onClick={() => setAuthView("signin")}>Back to sign in</button>
+            </>
+          ) : (
+            <>
+              <h1>Your university, organized.</h1>
+              <p>One intelligent workspace for your academic life.</p>
+              <label>Full name</label>
+              <input value={name} onChange={e => setName(e.target.value)} placeholder="Your full name" autoComplete="name" />
+              <label>Email address</label>
+              <input type="email" autoComplete="email" value={email}
+                onChange={e => setEmail(e.target.value)} placeholder="student@example.com" />
+              <label>Password</label>
+              <input type="password" autoComplete={authView === "signup" ? "new-password" : "current-password"}
+                value={password} onChange={e => setPassword(e.target.value)}
+                placeholder="Enter password" onKeyDown={e => { if (e.key === "Enter") authenticate(authView); }} />
+              <button onClick={() => authenticate("signin")} disabled={loading}>Sign in</button>
+              <button className="secondary" onClick={() => authenticate("signup")} disabled={loading}>Create account</button>
+              <button type="button" className="text-button" onClick={() => setAuthView("forgot")}>Forgot password?</button>
+            </>
+          )}
         </div>
-
         {notice && <div className="toast">{notice}</div>}
       </div>
     );
