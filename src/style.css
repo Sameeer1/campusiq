@@ -448,3 +448,124 @@ input, select {
     flex-wrap: wrap;
   }
 }
+
+/* ==================================
+   CAMPUSIQ AI STUDY ASSISTANT
+================================== */
+
+.ai-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-height: 75vh;
+}
+
+.ai-welcome {
+  padding: 25px;
+  border-radius: 14px;
+  background: var(--card-bg, #f3f5fa);
+}
+
+.ai-welcome h2 {
+  margin-bottom: 8px;
+}
+
+.ai-welcome p {
+  line-height: 1.6;
+}
+
+.ai-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.ai-chat {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  min-height: 220px;
+  max-height: 450px;
+  overflow-y: auto;
+  padding: 10px 0;
+}
+
+.ai-empty {
+  text-align: center;
+  padding: 45px 15px;
+  opacity: 0.7;
+}
+
+.ai-message {
+  padding: 15px;
+  border-radius: 12px;
+  max-width: 85%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+
+.ai-message.user {
+  align-self: flex-end;
+  background: #2459c5;
+  color: white;
+}
+
+.ai-message.assistant {
+  align-self: flex-start;
+  background: var(--card-bg, #f0f1f5);
+}
+
+.ai-message p {
+  margin: 8px 0 0;
+  line-height: 1.7;
+}
+
+.ai-input-area {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+}
+
+.ai-input-area input {
+  flex: 1;
+  min-width: 0;
+}
+
+.ai-input-area button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ai-disclaimer {
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+.ai-suggestions button {
+  white-space: normal;
+}
+
+.ai-panel button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media (max-width: 600px) {
+  .ai-message {
+    max-width: 95%;
+  }
+
+  .ai-input-area {
+    flex-wrap: wrap;
+  }
+
+  .ai-input-area input {
+    width: 100%;
+  }
+
+  .ai-welcome {
+    padding: 16px;
+  }
+}
