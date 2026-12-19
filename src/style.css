@@ -569,3 +569,17 @@ input, select {
     padding: 16px;
   }
 }
+
+/* Authentication recovery link */
+.text-button {
+  background: transparent;
+  color: var(--accent, #5b5bd6);
+  border: 0;
+  padding: 8px 4px;
+  margin-top: 4px;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+}
+.text-button:hover { text-decoration: underline; }
+.auth-card button:disabled { opacity: .65; cursor: not-allowed; }

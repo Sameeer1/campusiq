@@ -1,42 +1,58 @@
-# CAMPUSIQ 2.0 — Your AI University Brain
+# CAMPUSIQ 2.0
 
-CAMPUSIQ is a semester-aware AI copilot for university students. Upload timetable, date sheets, assignment briefs, quiz announcements, course outlines, lecture notes and personal study material. Ask natural-language questions across the uploaded knowledge base, create study plans, generate practice quizzes and get help drafting/reviewing assignments.
+React + Vite frontend, Supabase authentication/database, and a Vercel serverless Gemini endpoint.
 
-## Features
-- Multi-file semester knowledge vault: PDF, TXT, Markdown, DOCX, XLSX, XLS and CSV.
-- Browser-side text extraction for uploaded documents; PDF extraction supports up to 60 pages per file.
-- AI copilot grounded in uploaded document text and saved planner tasks.
-- Natural-language questions about classes, upcoming exams, deadlines, assignments and quizzes.
-- Assignment Studio workflows: extract requirements, draft, critique against rubric, quiz preparation and weekly planning.
-- AI-generated practice quiz from uploaded material.
-- Planner, task tracking and Pomodoro focus timer.
-- Responsive React/Vite interface.
+## 1. Configure environment variables
 
-## Run locally
-1. Install Node.js 20 or later.
-2. Run `npm install`.
-3. Copy `.env.example` to `.env` and set `GEMINI_API_KEY`.
-4. Run `npm run dev`.
+Create a local `.env` file from `.env.example` and fill in:
 
-The AI endpoint is a Vercel serverless function at `/api/ai`. For local AI testing, use Vercel CLI (`npx vercel dev`) after configuring the environment variable.
+- `VITE_SUPABASE_URL`: Supabase Project URL.
+- `VITE_SUPABASE_PUBLISHABLE_KEY`: Supabase publishable key (or legacy anon key).
+- `GEMINI_API_KEY`: Google AI Studio key. This is server-side only; do not add a `VITE_` prefix.
 
-## Deploy to Vercel
-1. Push this folder to a GitHub repository.
-2. Import the repository in Vercel.
-3. Add `GEMINI_API_KEY` under Project Settings → Environment Variables.
-4. Deploy. Vercel detects Vite and the `/api/ai` serverless function.
+For Vercel, add all three values in **Project → Settings → Environment Variables** for Production (and Preview if needed), then redeploy.
 
-Get a Gemini API key from https://aistudio.google.com/app/apikey.
+## 2. Configure Supabase database
 
-## Important data and privacy notes
-- Uploaded text, documents, tasks and chat history are currently stored in browser localStorage; files are not uploaded to a persistent server database.
-- The extracted document text is sent to the configured Gemini API when the student asks the copilot a question. Do not upload sensitive personal or confidential institutional records.
-- Browser storage is device/browser-specific. Clearing site data removes the local workspace. This version does not yet include login, cloud sync, push notifications or automatic background reminders.
-- The assistant must not be treated as the authoritative source for exam dates or submission requirements; verify critical information against official university notices.
-- Assignment support is intended to help understand, plan, draft and review work. The student remains responsible for checking accuracy, citations and course academic-integrity rules.
+In Supabase, open **SQL Editor → New query**, paste `supabase-schema.sql`, and run it. It creates the `profiles` and `tasks` tables and enables row-level security so users can access only their own rows.
 
-## Supported extraction limitations
-- PDF extraction reads embedded text. Image-only/scanned PDFs need OCR before the contents can be searched reliably.
-- DOCX, spreadsheet and CSV extraction runs in the browser using the included parsing libraries.
-- PowerPoint files, images and handwriting are not currently parsed. Convert slides to PDF or paste their text before asking questions.
-- The semester sync only adds items with a clear date in `YYYY-MM-DD` form. Check extracted items against the original official notice before relying on them.
+## 3. Configure email authentication and password reset
+
+In Supabase, open **Authentication → URL Configuration**:
+
+- Set **Site URL** to your deployed Vercel URL, e.g. `https://YOUR-PROJECT.vercel.app`.
+- Add these **Redirect URLs**:
+  - `https://YOUR-PROJECT.vercel.app/**`
+  - `http://localhost:5173/**`
+
+The app's **Forgot password?** link uses Supabase's built-in `resetPasswordForEmail` email flow. The recovery link redirects to `/reset-password`; the app then updates the password with Supabase Auth. You do not need Resend for the basic free-tier flow. Supabase's built-in email service has sending/rate limits and is intended for testing; configure custom SMTP if you need dependable production delivery.
+
+## 4. Run locally
+
+Requires Node.js 20+.
+
+```bash
+npm install
+cp .env.example .env
+# Fill in .env
+npm run dev
+```
+
+The Gemini API route is a Vercel Function. For local testing of `/api/ai`, use Vercel CLI (`npx vercel dev`) and configure the same environment variables.
+
+## 5. Deploy
+
+Push the project folder contents to the GitHub repository connected to Vercel. Set the Vercel **Root Directory** to the folder containing this `package.json` (normally `./` if the repository contains these files at its root). Vercel build settings:
+
+- Build command: `npm run build`
+- Output directory: `dist`
+
+`vercel.json` includes a SPA fallback so direct visits and Supabase redirects to `/reset-password` resolve to the Vite app. The `/api/ai` serverless function remains at its API path.
+
+## Security and limitations
+
+- Never commit `.env`, `.env.local`, API keys, Supabase service-role keys, `.git`, `node_modules`, or `dist`.
+- The Supabase publishable/anon key is designed for client use; database security depends on the included row-level security policies.
+- The Gemini key is read only by `api/ai.js` from `process.env.GEMINI_API_KEY`.
+- Study Materials is currently a placeholder in the UI; file upload/storage is not implemented in this version.
+- AI chat currently sends the user's question and recent chat history to Gemini. It does not yet index uploaded lecture files.

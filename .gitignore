@@ -1,8 +1,7 @@
 node_modules
 dist
 .env
-.DS_Store
-
+.env.*
+!.env.example
 .vercel
-.env.local
-.env.*.local
+.DS_Store
