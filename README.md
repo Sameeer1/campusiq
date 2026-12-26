@@ -54,5 +54,5 @@ Push the project folder contents to the GitHub repository connected to Vercel. S
 - Never commit `.env`, `.env.local`, API keys, Supabase service-role keys, `.git`, `node_modules`, or `dist`.
 - The Supabase publishable/anon key is designed for client use; database security depends on the included row-level security policies.
 - The Gemini key is read only by `api/ai.js` from `process.env.GEMINI_API_KEY`.
-- Study Materials is currently a placeholder in the UI; file upload/storage is not implemented in this version.
-- AI chat currently sends the user's question and recent chat history to Gemini. It does not yet index uploaded lecture files.
+- Study Materials supports uploading `.docx`, `.xlsx`, `.xls`, `.csv`, `.txt`, and `.md` files or pasting lecture notes (stored locally per signed-in user in the browser).
+- AI Study can optionally include your uploaded study materials as context when chatting with Gemini, and can extract explicit dated deadlines into My Planner.

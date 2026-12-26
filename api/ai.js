@@ -1,3 +1,83 @@
+const GEMINI_MODELS = [
+  "gemini-3.5-flash-lite",
+  "gemini-2.5-flash-lite"
+];
+
+const SYSTEM_PROMPTS = {
+  chat: `You are CAMPUSIQ AI, an intelligent university study assistant.
+
+Your responsibilities:
+1. Explain difficult academic concepts clearly.
+2. Help students prepare for university examinations.
+3. Solve mathematical and technical problems step by step.
+4. Generate MCQs, quizzes and practice questions.
+5. Summarize lecture notes and academic material provided by students.
+6. Help with programming, cybersecurity, engineering and scientific subjects.
+7. Create structured study plans when requested.
+8. Give accurate, educational and logically organized answers.
+
+Rules:
+- Ground your answers in the student's provided study material when relevant.
+- Explain the reasoning behind solutions.
+- Use examples wherever helpful.
+- Never fabricate references, facts or academic information.
+- If information is missing, ask for clarification.
+- Use headings and readable formatting.
+- Be honest when uncertain.
+- Adapt explanations to university-level students.`,
+
+  extract: `You are CAMPUSIQ AI's academic schedule extractor.
+Extract explicit exams, quizzes, assignment deadlines, project milestones, and scheduled deliverables from the provided study material.
+Return valid JSON only with the exact shape:
+{"items":[{"title":"...","due_date":"YYYY-MM-DD"}],"uncertain":[]}
+Only include items with an explicit calendar date (YYYY-MM-DD). Put undated or ambiguous items in "uncertain". Never invent dates.`
+};
+
+function parseBody(body) {
+  if (!body) return {};
+  if (typeof body === "string") {
+    try {
+      return JSON.parse(body);
+    } catch {
+      return {};
+    }
+  }
+  return typeof body === "object" ? body : {};
+}
+
+async function callGeminiModel({ model, apiKey, systemText, contents, mode }) {
+  const response = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": apiKey
+      },
+      body: JSON.stringify({
+        system_instruction: {
+          parts: [{ text: systemText }]
+        },
+        contents,
+        generationConfig: {
+          temperature: mode === "extract" ? 0.2 : 0.7,
+          maxOutputTokens: 2048
+        }
+      })
+    }
+  );
+
+  const rawText = await response.text();
+  let result = null;
+  try {
+    result = rawText ? JSON.parse(rawText) : {};
+  } catch {
+    result = { error: { message: rawText || "Invalid JSON from Gemini API." } };
+  }
+
+  return { response, result };
+}
+
 export default async function handler(req, res) {
   if (req.method !== "POST") {
     return res.status(405).json({
@@ -14,7 +94,16 @@ export default async function handler(req, res) {
       });
     }
 
-    const { message, history = [] } = req.body || {};
+    let parsedBody;
+    try {
+      parsedBody = parseBody(req.body);
+    } catch {
+      return res.status(400).json({
+        error: "Invalid JSON request body."
+      });
+    }
+
+    const { message, history = [], context = "", mode = "chat" } = parsedBody;
 
     if (typeof message !== "string" || !message.trim()) {
       return res.status(400).json({
@@ -22,12 +111,19 @@ export default async function handler(req, res) {
       });
     }
 
+    const safeMode = mode === "extract" ? "extract" : "chat";
+    const safeContext = typeof context === "string" && context.trim()
+      ? `\n\nStudent's uploaded study materials:\n${context.trim().slice(0, 30000)}`
+      : "";
+    const systemText = `${SYSTEM_PROMPTS[safeMode]}${safeContext}`;
+
     const safeHistory = Array.isArray(history)
       ? history
           .filter(item =>
             item &&
             ["user", "assistant"].includes(item.role) &&
-            typeof item.text === "string"
+            typeof item.text === "string" &&
+            item.text.trim()
           )
           .slice(-12)
       : [];
@@ -43,76 +139,46 @@ export default async function handler(req, res) {
       }
     ];
 
-    const response = await fetch(
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": apiKey
-        },
-        body: JSON.stringify({
-          system_instruction: {
-            parts: [{
-              text: `
-You are CAMPUSIQ AI, an intelligent university study assistant.
+    let lastStatus = 502;
+    let lastError = "Gemini request failed.";
 
-Your responsibilities:
+    for (const model of GEMINI_MODELS) {
+      const { response, result } = await callGeminiModel({
+        model,
+        apiKey,
+        systemText,
+        contents,
+        mode: safeMode
+      });
 
-1. Explain difficult academic concepts clearly.
-2. Help students prepare for university examinations.
-3. Solve mathematical and technical problems step by step.
-4. Generate MCQs, quizzes and practice questions.
-5. Summarize lecture notes and academic material provided by students.
-6. Help with programming, cybersecurity, engineering and scientific subjects.
-7. Create structured study plans when requested.
-8. Give accurate, educational and logically organized answers.
+      if (!response.ok) {
+        lastStatus = response.status;
+        lastError = result?.error?.message || `Gemini request failed (${response.status}).`;
+        console.error(`Gemini API error (${model}):`, lastStatus, lastError);
 
-Rules:
-- Explain the reasoning behind solutions.
-- Use examples wherever helpful.
-- Never fabricate references, facts or academic information.
-- If information is missing, ask for clarification.
-- Use headings and readable formatting.
-- Be honest when uncertain.
-- Adapt explanations to university-level students.
-`
-            }]
-          },
-          contents,
-          generationConfig: {
-            temperature: 0.7,
-            maxOutputTokens: 2048
-          }
-        })
+        // Retry with fallback model only if the model itself is unavailable/deprecated
+        if (response.status === 404) {
+          continue;
+        }
+
+        return res.status(lastStatus).json({ error: lastError });
       }
-    );
 
-    const result = await response.json();
+      const reply = result.candidates?.[0]?.content?.parts
+        ?.map(part => part.text || "")
+        .join("")
+        .trim();
 
-    if (!response.ok) {
-      console.error("Gemini API error:", result);
+      if (!reply) {
+        return res.status(502).json({
+          error: "Gemini returned an empty response."
+        });
+      }
 
-      return res.status(response.status).json({
-        error: result.error?.message || "Gemini request failed."
-      });
+      return res.status(200).json({ reply, model });
     }
 
-    const reply = result.candidates?.[0]?.content?.parts
-      ?.map(part => part.text || "")
-      .join("")
-      .trim();
-
-    if (!reply) {
-      return res.status(502).json({
-        error: "Gemini returned an empty response."
-      });
-    }
-
-    return res.status(200).json({
-      reply
-    });
-
+    return res.status(lastStatus).json({ error: lastError });
   } catch (error) {
     console.error("CAMPUSIQ AI backend error:", error);
 
